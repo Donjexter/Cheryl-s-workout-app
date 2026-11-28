@@ -489,6 +489,10 @@
   .hist-menu button:hover { background: var(--surface-light); }
   .hist-menu button.danger { color: var(--danger); }
   .bw-btn { width: 100%; margin: 4px 0 8px; justify-content: flex-start; gap: 6px; background: transparent; border: 1px dashed color-mix(in srgb, var(--text) 25%, transparent); color: var(--text-secondary); }
+  .mod-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+  .mod-row .bw-btn { margin: 0; flex: 1; width: auto; min-width: 0; }
+  .mod-chip { display: flex; flex: 1; gap: 4px; align-items: stretch; min-width: 0; }
+  .mod-chip select { width: auto; padding: 0 6px; }
   .bw-btn.active { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border: 1px solid var(--accent); color: var(--text); }
   .exercise-card input[readonly] { opacity: 0.75; }
   .theme-picker { flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -509,7 +513,11 @@
 
 <script>
 (function() {
-  const APP_VERSION = '3.16.0';
+  const APP_VERSION = '3.17.0';
+  // v3.17.0 CHANGE (additive): per-exercise "Height" and "Distance" logging toggles
+  //   (step-up box height, jump height/distance, etc). Default logging is still
+  //   weight + reps. Toggles live on the exercise (log.mods) and each set stores
+  //   set.height / set.distance. Shown in Past hints, History and Progress chips.
   // v3.1.0 CHANGE (only behavioral change vs 3.0.0):
   //   "+ Add Exercise" is no longer hidden for template-based workouts or for
   //   saved history entries opened for editing — you can now add a brand-new
@@ -736,10 +744,10 @@
         const w = parseFloat(s.weight), r = parseInt(s.reps);
         const est = estimateOneRM(w, r, useFormula);
         if (est !== null && (bestEst === null || est > bestEst)) { bestEst = est; bestIdx = i; }
-        return { weight: s.weight, reps: s.reps, est, filled: !!(w && r) };
+        return { weight: s.weight, reps: s.reps, height: s.height, distance: s.distance, est, filled: !!(w && r) };
       });
       if (!sets.some(s => s.filled)) return;
-      out.push({ date: entry.date, templateName: entry.templateName, sets, bestIdx, bestEst: bestEst === null ? null : Math.round(bestEst * 10) / 10 });
+      out.push({ date: entry.date, templateName: entry.templateName, mods: exLog.mods, sets, bestIdx, bestEst: bestEst === null ? null : Math.round(bestEst * 10) / 10 });
     });
     out.sort((a, b) => new Date(b.date) - new Date(a.date));
     return out;
@@ -1914,12 +1922,46 @@
     resumeTimerIfNeeded();
   }
 
+  // ----- v3.17.0: optional extra modifiers per exercise (height / distance) -----
+  const MOD_DEFS = {
+    height:   { label: 'Height',   icon: '↕', units: ['cm', 'in', 'm'],               def: 'cm' },
+    distance: { label: 'Distance', icon: '↔', units: ['m', 'km', 'ft', 'yd', 'mi'], def: 'm' }
+  };
+  const isFilled = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+  function hasModValues(set) { return !!set && Object.keys(MOD_DEFS).some(k => isFilled(set[k])); }
+  function modUnit(log, k) { return (log && log.mods && log.mods[k] && log.mods[k].unit) || MOD_DEFS[k].def; }
+  // " · ↕ 50cm · ↔ 2m" for whichever modifiers have a value on this set.
+  function fmtMods(log, set) {
+    if (!set) return '';
+    return Object.keys(MOD_DEFS).filter(k => isFilled(set[k])).map(k => ` · ${MOD_DEFS[k].icon} ${set[k]}${modUnit(log, k)}`).join('');
+  }
+  function fmtHistSet(log, set) {
+    const noW = !set.weight && hasModValues(set);
+    const main = noW ? (set.reps ? `${set.reps} reps` : '') : `${set.weight || '?'}kg × ${set.reps || '?'} reps`;
+    return (main + fmtMods(log, set)).replace(/^ · /, '');
+  }
+  function getLastUsedLog(exerciseName) {
+    for (let i = data.history.length - 1; i >= 0; i--) {
+      const exLog = data.history[i].logs.find(l => l.name === exerciseName);
+      if (exLog && exLog.sets && exLog.sets.length) return exLog;
+    }
+    return null;
+  }
+  // New exercise entry: autofilled sets plus the height/distance toggles the
+  // exercise was last logged with, so you only switch them on once.
+  function newExerciseLog(name, count) {
+    const log = { name, sets: buildAutofilledSets(name, count) };
+    const last = getLastUsedLog(name);
+    if (last && last.mods && Object.keys(last.mods).length) log.mods = JSON.parse(JSON.stringify(last.mods));
+    return log;
+  }
+
   // Past hint unchanged but uses exact name – not affected
   function getPastPerformance(exerciseName) {
     const past = [];
     for (let i = data.history.length - 1; i >= 0; i--) {
       const exLog = data.history[i].logs.find(l => l.name === exerciseName);
-      if (exLog) exLog.sets.forEach(set => { if (set.weight && set.reps) past.push(`${set.weight}kg × ${set.reps}`); });
+      if (exLog) exLog.sets.forEach(set => { if ((set.weight && set.reps) || hasModValues(set)) { const main = (set.weight && set.reps) ? `${set.weight}kg × ${set.reps}` : set.weight ? `${set.weight}kg` : set.reps ? `${set.reps} reps` : ''; past.push((main + fmtMods(exLog, set)).replace(/^ · /, '')); } });
       if (past.length >= 6) break;
     }
     return past.slice(0,6).join(', ');
@@ -1945,7 +1987,10 @@
     const lastSets = getLastUsedSets(exerciseName);
     return Array.from({ length: count }, (_, si) => {
       const source = lastSets ? (lastSets[si] || lastSets[lastSets.length - 1]) : null;
-      return { weight: source?.weight || "", reps: source?.reps || "" };
+      const set = { weight: source?.weight || "", reps: source?.reps || "" };
+      if (source?.height) set.height = source.height;
+      if (source?.distance) set.distance = source.distance;
+      return set;
     });
   }
 
@@ -2024,7 +2069,7 @@
     if (!w || !w.isQuickWorkout) return;
     const picks = pickBalancedRandomExercises(5);
     if (!picks.length) { alert('Not enough logged exercise history yet to generate a workout - finish a couple of regular workouts first!'); return; }
-    w.logs = picks.map(name => ({ name, sets: buildAutofilledSets(name, getTypicalSetCount(name)) }));
+    w.logs = picks.map(name => (newExerciseLog(name, getTypicalSetCount(name))));
     save();
     renderWorkout();
   };
@@ -2060,6 +2105,12 @@
     const exercise = w.logs[exIndex];
     const pastHint = getPastPerformance(exercise.name);
     const overloadSuggestion = getOverloadSuggestion(exercise.name);
+    const mods = exercise.mods || {};
+    const activeMods = Object.keys(MOD_DEFS).filter(k => mods[k]);
+    const modBtnsHtml = `<div class="mod-row">${Object.keys(MOD_DEFS).map(k => { const d = MOD_DEFS[k]; return mods[k]
+      ? `<span class="mod-chip"><button class="bw-btn active" onclick="toggleMod(${exIndex}, '${k}')">✓ ${d.icon} ${d.label}</button><select onchange="setModUnit(${exIndex}, '${k}', this.value)">${d.units.map(u => `<option value="${u}" ${modUnit(exercise, k) === u ? 'selected' : ''}>${u}</option>`).join('')}</select></span>`
+      : `<button class="bw-btn" onclick="toggleMod(${exIndex}, '${k}')">➕ ${d.icon} ${d.label}</button>`; }).join('')}</div>`;
+    const modInputsFor = (set, si) => activeMods.length ? `<div style="grid-column:1/-1; display:grid; grid-template-columns:repeat(${activeMods.length}, 1fr); gap:8px 10px;">${activeMods.map(k => `<input style="font-size:16px; text-align:center; margin:0;" inputmode="decimal" placeholder="${MOD_DEFS[k].label} (${modUnit(exercise, k)})" value="${set[k] || ''}" oninput="updateSet(${exIndex}, ${si}, '${k}', this.value)">`).join('')}</div>` : '';
     lastRenderedScreen = null;
     const app = document.getElementById("app");
     app.innerHTML = `
@@ -2071,12 +2122,14 @@
       <h2>${exercise.name} <button class="small-btn" onclick="renameExercise(${exIndex})">✏️ Rename</button></h2>
       ${(pastHint || overloadSuggestion) ? `<div class="past-hint">${pastHint ? `📋 Past: ${pastHint}` : ''}${pastHint && overloadSuggestion ? '<br>' : ''}${overloadSuggestion ? `📈 ${overloadSuggestion}` : ''}</div>` : ''}
       <button class="bw-btn ${exercise.bw ? 'active' : ''}" onclick="toggleBodyweight(${exIndex})">${exercise.bw ? '✓' : '➕'} Body weight movement${exercise.bw ? ` · ${exercise.bw.base}kg` : ''}</button>
+      ${modBtnsHtml}
       ${exercise.sets.map((set, si) => `
         <div class="exercise-card">
           <b>Set ${si+1}</b><br>
           <input id="wt-${exIndex}-${si}" placeholder="Weight (kg)" value="${set.weight || ''}" ${exercise.bw ? 'readonly' : ''} oninput="updateSet(${exIndex}, ${si}, 'weight', this.value)">
           <input placeholder="Reps" value="${set.reps || ''}" oninput="updateSet(${exIndex}, ${si}, 'reps', this.value)">
           ${exercise.bw ? `<input style="grid-column:1/-1; font-size:16px;" inputmode="decimal" placeholder="Additional weight (kg)" value="${set.extra || ''}" oninput="updateExtra(${exIndex}, ${si}, this.value)">` : ''}
+          ${modInputsFor(set, si)}
           <button class="small-btn" style="background:var(--accent);" onclick="completeSet(${exIndex}, ${si})">✅ Log & Rest</button>
         </div>
       `).join("")}
@@ -2130,7 +2183,28 @@
     }
   };
   window.completeSet = (exIndex, setIndex) => { const w = data.activeWorkout; const set = w.logs[exIndex].sets[setIndex]; if (parseInt(set.reps) > 15) alert("High reps!"); startTimer(w.rest); };
-  window.addSet = (exIndex) => { data.activeWorkout.logs[exIndex].sets.push({ weight: "", reps: "" }); save(); renderExerciseDetail(exIndex); };
+  window.addSet = (exIndex) => {
+    const ex = data.activeWorkout.logs[exIndex];
+    const prev = ex.sets[ex.sets.length - 1];
+    const ns = { weight: ex.bw ? String(ex.bw.base) : "", reps: "" };
+    if (ex.bw) ns.extra = "";
+    Object.keys(ex.mods || {}).forEach(k => { ns[k] = (prev && prev[k]) || ""; });
+    ex.sets.push(ns); save(); renderExerciseDetail(exIndex);
+  };
+  window.toggleMod = (exIndex, key) => {
+    const ex = data.activeWorkout.logs[exIndex]; ex.mods = ex.mods || {};
+    if (ex.mods[key]) {
+      const d = MOD_DEFS[key];
+      if (ex.sets.some(st => isFilled(st[key])) && !confirm(`Turn off ${d.label}? This clears the ${d.label.toLowerCase()} values entered for this exercise.`)) return;
+      delete ex.mods[key]; ex.sets.forEach(st => delete st[key]);
+      if (!Object.keys(ex.mods).length) delete ex.mods;
+    } else ex.mods[key] = { unit: MOD_DEFS[key].def };
+    save(); renderExerciseDetail(exIndex);
+  };
+  window.setModUnit = (exIndex, key, unit) => {
+    const ex = data.activeWorkout.logs[exIndex]; if (!ex.mods || !ex.mods[key]) return;
+    ex.mods[key].unit = unit; save(); renderExerciseDetail(exIndex);
+  };
   window.removeSet = (exIndex) => { const sets = data.activeWorkout.logs[exIndex].sets; if (sets.length > 1) { sets.pop(); save(); renderExerciseDetail(exIndex); } else alert("Cannot remove only set"); };
   window.renameExercise = (exIndex) => { const newName = prompt("New name:", data.activeWorkout.logs[exIndex].name); if(newName?.trim()) { data.activeWorkout.logs[exIndex].name = newName.trim(); save(); renderWorkout(); } };
   window.renameWorkout = () => { const w = data.activeWorkout; if(!w) return; const newName = prompt("Workout name:", w.name); if(newName?.trim()) { w.name = newName.trim(); save(); renderWorkoutDashboard(); } };
@@ -2165,7 +2239,7 @@
   window.startWorkout = (id) => {
     const i = findTemplateIndex(id); if(i===-1) return;
     const template = JSON.parse(JSON.stringify(data.templates[i]));
-    template.logs = template.exercises.map(e => ({ name: e.name, sets: buildAutofilledSets(e.name, e.sets) }));
+    template.logs = template.exercises.map(e => (newExerciseLog(e.name, e.sets)));
     template.startedAt = new Date().toISOString(); template.templateId = id; delete template.timerEnd; template.currentView = 'dashboard';
     data.activeWorkout = template; save(); renderWorkout();
   };
@@ -2233,7 +2307,7 @@
       data.templates[i].exercises.push({ name: finalName, sets }); save(); editTemplate(exAddCtx.id);
     } else {
       const w = data.activeWorkout; if (!w) return;
-      w.logs.push({ name: finalName, sets: buildAutofilledSets(finalName, sets) }); save(); goToDashboard();
+      w.logs.push(newExerciseLog(finalName, sets)); save(); goToDashboard();
     }
   };
   function renderExerciseSearchScreen() {
@@ -2274,7 +2348,7 @@
     const sets = parseInt(setsInput?.value) || 1;
     const w = data.activeWorkout;
     if (!w) return;
-    w.logs.push({ name: finalName, sets: buildAutofilledSets(finalName, sets) });
+    w.logs.push(newExerciseLog(finalName, sets));
     save();
     goToDashboard();
   };
@@ -2417,7 +2491,7 @@
         if (!st.filled) return `<span style="opacity:0.4; margin-right:10px; white-space:nowrap;">Set ${i + 1}: —</span>`;
         const isBest = i === sess.bestIdx;
         const counted = st.est !== null;
-        return `<span style="display:inline-block; margin:2px 6px 2px 0; padding:3px 8px; border-radius:999px; white-space:nowrap; font-size:0.9em; ${isBest ? 'background:var(--accent); color:#fff; font-weight:600;' : 'background:var(--surface-light);'} ${counted ? '' : 'opacity:0.55;'}">${isBest ? '⭐ ' : ''}${st.weight}kg × ${st.reps}</span>`;
+        return `<span style="display:inline-block; margin:2px 6px 2px 0; padding:3px 8px; border-radius:999px; white-space:nowrap; font-size:0.9em; ${isBest ? 'background:var(--accent); color:#fff; font-weight:600;' : 'background:var(--surface-light);'} ${counted ? '' : 'opacity:0.55;'}">${isBest ? '⭐ ' : ''}${st.weight}kg × ${st.reps}${fmtMods(sess, st)}</span>`;
     }).join('');
   }
   let progressSelectedDate = null;
@@ -2625,7 +2699,7 @@
     const w = data.activeWorkout; if (!w) return;
     if (w.logs.some(l => normalizeExerciseName(l.name) === normalizeExerciseName(name))) return;
     const count = (getLastUsedSets(name) || []).length || 2;
-    w.logs.push({ name, sets: buildAutofilledSets(name, count) });
+    w.logs.push(newExerciseLog(name, count));
     save(); goToDashboard();
   };
 
@@ -2693,7 +2767,7 @@
       </div>
       <details class="fold" ${homeFolds.templates ? 'open' : ''} ontoggle="setFold('templates', this.open)"><summary><span>🏋️ Workout Templates (${data.templates.length})</span></summary><div class="fold-body"><div class="tpl-grid" id="templateList">${data.templates.map(t=>`<div class="tpl-tile" onclick="startWorkout('${t.id}')"><div><b>${t.name}</b><div style="color:var(--text-secondary); font-size:12px;">${t.exercises.length} exercises</div></div><div class="tpl-actions"><button onclick="event.stopPropagation(); editTemplate('${t.id}')">✏️</button><button onclick="event.stopPropagation(); selectForShare('${t.id}')">🔗</button><button onclick="event.stopPropagation(); deleteTemplate('${t.id}')">🗑️</button></div></div>`).join('')}</div></div></details>
       <details class="fold" ${homeFolds.history ? 'open' : ''} ontoggle="setFold('history', this.open)"><summary><span>📜 History (${data.history.length})</span></summary><div class="fold-body"><div class="import-export-bar"><button onclick="exportHistory()">📤 Export</button><button onclick="importHistoryPrompt()">📥 Import</button><button class="btn-danger" onclick="clearAllHistory()">🗑️ Clear All</button></div>
-      <div>${data.history.slice().reverse().map((s,idx)=>{ const realIdx=data.history.length-1-idx; const isEditingDate = editingDateForHistoryEntry===s; const entryDate = new Date(s.date); return `<details class="history-item hist-d"><summary><span class="hist-main">${isEditingDate ? `<span class="flex-row" style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;"><input type="date" value="${toLocalDateInputValue(entryDate)}" style="width:auto;" onchange="updateHistoryDate(${realIdx}, this.value)"><input type="time" value="${toLocalTimeInputValue(entryDate)}" style="width:auto;" onchange="updateHistoryTime(${realIdx}, this.value)"><button class="small-btn" onclick="toggleEditHistoryDate(${realIdx})">✔️ Done</button></span>` : `<span class="hist-date" onclick="event.preventDefault(); toggleEditHistoryDate(${realIdx})">${entryDate.toLocaleString()} 📅</span>`}<span class="hist-name">${s.templateName}</span></span><button class="icon-btn" onclick="event.preventDefault(); toggleHistMenu(this, ${realIdx})">⋯</button></summary><div class="hist-body">${s.logs.map(l=>`<div class="hist-ex"><b>${l.name}</b><br>${l.sets.map((set,i)=>`Set ${i+1}: ${set.weight||'?'}kg × ${set.reps||'?'} reps`).join('<br>')}</div>`).join('')}</div></details>`; }).join('')}</div></div></details>
+      <div>${data.history.slice().reverse().map((s,idx)=>{ const realIdx=data.history.length-1-idx; const isEditingDate = editingDateForHistoryEntry===s; const entryDate = new Date(s.date); return `<details class="history-item hist-d"><summary><span class="hist-main">${isEditingDate ? `<span class="flex-row" style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;"><input type="date" value="${toLocalDateInputValue(entryDate)}" style="width:auto;" onchange="updateHistoryDate(${realIdx}, this.value)"><input type="time" value="${toLocalTimeInputValue(entryDate)}" style="width:auto;" onchange="updateHistoryTime(${realIdx}, this.value)"><button class="small-btn" onclick="toggleEditHistoryDate(${realIdx})">✔️ Done</button></span>` : `<span class="hist-date" onclick="event.preventDefault(); toggleEditHistoryDate(${realIdx})">${entryDate.toLocaleString()} 📅</span>`}<span class="hist-name">${s.templateName}</span></span><button class="icon-btn" onclick="event.preventDefault(); toggleHistMenu(this, ${realIdx})">⋯</button></summary><div class="hist-body">${s.logs.map(l=>`<div class="hist-ex"><b>${l.name}</b><br>${l.sets.map((set,i)=>`Set ${i+1}: ${fmtHistSet(l, set)}`).join('<br>')}</div>`).join('')}</div></details>`; }).join('')}</div></div></details>
     `;
     if (selectedShareIds.length) { let bar = document.getElementById('shareBar'); if(!bar){ bar=document.createElement('div'); bar.id='shareBar'; bar.className='sticky-share-bar'; app.appendChild(bar); } bar.innerHTML = `<span>${selectedShareIds.length} selected</span><button class="small-btn" onclick="copyShareLink()">📋 Copy link</button><button class="small-btn btn-danger" onclick="selectedShareIds=[]; renderHome();">✖ Clear</button>`; }
     restoreScroll(scrollState);
