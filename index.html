@@ -489,10 +489,23 @@
   .hist-menu button:hover { background: var(--surface-light); }
   .hist-menu button.danger { color: var(--danger); }
   .bw-btn { width: 100%; margin: 4px 0 8px; justify-content: flex-start; gap: 6px; background: transparent; border: 1px dashed color-mix(in srgb, var(--text) 25%, transparent); color: var(--text-secondary); }
-  .mod-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
-  .mod-row .bw-btn { margin: 0; flex: 1; width: auto; min-width: 0; }
-  .mod-chip { display: flex; flex: 1; gap: 4px; align-items: stretch; min-width: 0; }
-  .mod-chip select { width: auto; padding: 0 6px; }
+  /* v3.17.0 metric picker + metric-aware set cards */
+  .mcard { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 8px 10px; align-items: end; }
+  .mcard > br { display: none; }
+  .mcard > b { grid-column: 1 / -1; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-secondary); font-weight: 600; }
+  .mcard > button { grid-column: 1 / -1; margin: 0; color: #fff; border-color: transparent; }
+  .mfield { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .mfield.full { grid-column: 1 / -1; }
+  .mlab { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-secondary); font-weight: 600; line-height: 1.2; word-break: break-word; }
+  .mlab .mu { text-transform: none; letter-spacing: 0; opacity: 0.85; }
+  .mfield input { margin: 0; width: 100%; box-sizing: border-box; text-align: center; font-size: 20px; font-weight: 600; padding: 12px 6px; }
+  .mcard.n3 .mfield input, .mcard.n4 .mfield input { font-size: 16px; padding: 12px 4px; }
+  .metric-panel { border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 14px; padding: 10px; margin: 0 0 10px; }
+  .mchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mchip { width: auto; min-height: 34px; margin: 0; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem; background: transparent; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent); color: var(--text-secondary); }
+  .mchip.on { background: var(--accent); color: #fff; border-color: transparent; }
+  .munits { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; align-items: center; font-size: 0.85rem; color: var(--text-secondary); }
+  .munits select { width: auto; padding: 4px 8px; }
   .bw-btn.active { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border: 1px solid var(--accent); color: var(--text); }
   .exercise-card input[readonly] { opacity: 0.75; }
   .theme-picker { flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -514,10 +527,12 @@
 <script>
 (function() {
   const APP_VERSION = '3.17.0';
-  // v3.17.0 CHANGE (additive): per-exercise "Height" and "Distance" logging toggles
-  //   (step-up box height, jump height/distance, etc). Default logging is still
-  //   weight + reps. Toggles live on the exercise (log.mods) and each set stores
-  //   set.height / set.distance. Shown in Past hints, History and Progress chips.
+  // v3.17.0 CHANGE (additive): choose-your-own metrics per exercise. Default is
+  //   still Weight + Reps; a single "Metrics" picker on the exercise screen lets
+  //   you add Time, Distance, Height or your own custom metrics, so each set row
+  //   only shows what you track. Progress gets a metric picker (+ optional
+  //   filter such as "only sets where Height = 30cm"); time/other metrics show
+  //   lowest/highest (shortest/longest for time) per session instead of a "best".
   // v3.1.0 CHANGE (only behavioral change vs 3.0.0):
   //   "+ Add Exercise" is no longer hidden for template-based workouts or for
   //   saved history entries opened for editing — you can now add a brand-new
@@ -575,7 +590,7 @@
   let data;
 
   if (!stored) {
-    data = { templates: [...DEFAULT_TEMPLATES], activeWorkout: null, history: [], bodyWeight: [], theme: 'cute', loveyMode: true, version: APP_VERSION, exerciseTags: {}, oneRmFormula: 'brzycki', weightUsers: ['Dexter', 'Cheryl'], soloUserName: 'Me' };
+    data = { templates: [...DEFAULT_TEMPLATES], activeWorkout: null, history: [], bodyWeight: [], theme: 'cute', loveyMode: true, version: APP_VERSION, exerciseTags: {}, oneRmFormula: 'brzycki', weightUsers: ['Dexter', 'Cheryl'], soloUserName: 'Me', customMetrics: [] };
   } else {
     let mergedTemplates = stored.templates || [];
     DEFAULT_TEMPLATES.forEach(def => { if (!mergedTemplates.some(t => t.id === def.id)) mergedTemplates.push(def); });
@@ -602,7 +617,7 @@
     // soloUserName (v3.7.0, additive): the single person's name used for
     // weight logging while in Non-Lovey Mode. Defaults to 'Me' and never
     // affects Lovey Mode, which keeps using weightUsers exactly as before.
-    data = { templates: mergedTemplates, activeWorkout: stored.activeWorkout || null, history: stored.history || [], bodyWeight: stored.bodyWeight || [], theme: migratedTheme || 'cute', loveyMode: migratedLovey === undefined ? true : migratedLovey, version: APP_VERSION, exerciseTags: stored.exerciseTags || {}, oneRmFormula: stored.oneRmFormula || 'brzycki', weightUsers: stored.weightUsers || ['Dexter', 'Cheryl'], soloUserName: stored.soloUserName || 'Me', activeUser: stored.activeUser };
+    data = { templates: mergedTemplates, activeWorkout: stored.activeWorkout || null, history: stored.history || [], bodyWeight: stored.bodyWeight || [], theme: migratedTheme || 'cute', loveyMode: migratedLovey === undefined ? true : migratedLovey, version: APP_VERSION, exerciseTags: stored.exerciseTags || {}, oneRmFormula: stored.oneRmFormula || 'brzycki', weightUsers: stored.weightUsers || ['Dexter', 'Cheryl'], soloUserName: stored.soloUserName || 'Me', activeUser: stored.activeUser, customMetrics: stored.customMetrics || [] };
   }
   data.templates = data.templates.map(t => ({ id: t.id || 'user-' + Date.now() + '-' + Math.random().toString(36).substring(2,8), ...t }));
   data.bodyWeight = data.bodyWeight.map(w => ({ ...w, person: w.person || 'Dexter' }));
@@ -720,6 +735,7 @@
       if (!exLog) return;
       let best = null;
       exLog.sets.forEach(s => {
+        if (!passFilter(exLog, s)) return;
         const est = estimateOneRM(parseFloat(s.weight), parseInt(s.reps), useFormula);
         if (est !== null && (best === null || est > best)) best = est;
       });
@@ -740,14 +756,14 @@
       const exLog = entry.logs.find(l => l.name === exerciseName);
       if (!exLog) return;
       let bestIdx = -1, bestEst = null;
-      const sets = exLog.sets.map((s, i) => {
+      const sets = exLog.sets.filter(s => passFilter(exLog, s)).map((s, i) => {
         const w = parseFloat(s.weight), r = parseInt(s.reps);
         const est = estimateOneRM(w, r, useFormula);
         if (est !== null && (bestEst === null || est > bestEst)) { bestEst = est; bestIdx = i; }
-        return { weight: s.weight, reps: s.reps, height: s.height, distance: s.distance, est, filled: !!(w && r) };
+        return { weight: s.weight, reps: s.reps, raw: s, est, filled: !!(w && r) };
       });
       if (!sets.some(s => s.filled)) return;
-      out.push({ date: entry.date, templateName: entry.templateName, mods: exLog.mods, sets, bestIdx, bestEst: bestEst === null ? null : Math.round(bestEst * 10) / 10 });
+      out.push({ date: entry.date, templateName: entry.templateName, log: exLog, sets, bestIdx, bestEst: bestEst === null ? null : Math.round(bestEst * 10) / 10 });
     });
     out.sort((a, b) => new Date(b.date) - new Date(a.date));
     return out;
@@ -1330,7 +1346,7 @@
     data.history.forEach(entry => {
       if (cutoff !== null && new Date(entry.date).getTime() < cutoff) return;
       entry.logs.forEach(l => {
-        const setsDone = l.sets.filter(s => s.reps && String(s.reps).trim() !== '').length;
+        const setsDone = l.sets.filter(s => setDone(l, s)).length;
         if (!setsDone) return;
         const canonical = getCanonicalExerciseName(l.name) || l.name;
         getExerciseTags(canonical).forEach(tag => { if (Object.prototype.hasOwnProperty.call(totals, tag)) totals[tag] += setsDone; });
@@ -1886,7 +1902,7 @@
       ${w.isQuickWorkout ? renderQuickAddChips() : ''}
       <div style="margin-top:20px;">
         ${w.logs.map((log, idx) => {
-          const logged = log.sets.filter(set => set.reps && set.reps.toString().trim() !== '').length;
+          const logged = log.sets.filter(set => setDone(log, set)).length;
           const total = log.sets.length;
           return `
             <div class="exercise-card exercise-card-tappable" onclick="doExercise(${idx})">
@@ -1922,23 +1938,104 @@
     resumeTimerIfNeeded();
   }
 
-  // ----- v3.17.0: optional extra modifiers per exercise (height / distance) -----
-  const MOD_DEFS = {
-    height:   { label: 'Height',   icon: '↕', units: ['cm', 'in', 'm'],               def: 'cm' },
-    distance: { label: 'Distance', icon: '↔', units: ['m', 'km', 'ft', 'yd', 'mi'], def: 'm' }
+  // ----- v3.17.0: choose-your-own metrics per exercise -----
+  // log.metrics = ordered list of metric keys tracked for that exercise (default
+  // ['weight','reps']). Each set stores a value per metric under the same key.
+  // Built-ins: weight, reps, time, distance, height. Custom metrics live in
+  // data.customMetrics as {key:'c_xxx', label, unit} and are snapshotted onto
+  // the exercise log (log.customDefs) so old history keeps its labels.
+  const BUILTIN_METRICS = {
+    weight:   { label: 'Weight',   unit: 'kg' },
+    reps:     { label: 'Reps',     unit: '' },
+    time:     { label: 'Time',     unit: '' },
+    distance: { label: 'Distance', unit: 'm',  units: ['m', 'km', 'ft', 'yd', 'mi'], factors: { m: 1, km: 1000, ft: 0.3048, yd: 0.9144, mi: 1609.344 } },
+    height:   { label: 'Height',   unit: 'cm', units: ['cm', 'in', 'm'],             factors: { cm: 1, 'in': 2.54, m: 100 } }
   };
+  const METRIC_ORDER = ['weight', 'reps', 'time', 'distance', 'height'];
+  const METRIC_ICONS = { time: '⏱', distance: '↔', height: '↕' };
+  let metricPickerFor = null;
+  let progressMetric = null;
+  let progressFilter = null;
   const isFilled = (v) => v !== undefined && v !== null && String(v).trim() !== '';
-  function hasModValues(set) { return !!set && Object.keys(MOD_DEFS).some(k => isFilled(set[k])); }
-  function modUnit(log, k) { return (log && log.mods && log.mods[k] && log.mods[k].unit) || MOD_DEFS[k].def; }
-  // " · ↕ 50cm · ↔ 2m" for whichever modifiers have a value on this set.
-  function fmtMods(log, set) {
-    if (!set) return '';
-    return Object.keys(MOD_DEFS).filter(k => isFilled(set[k])).map(k => ` · ${MOD_DEFS[k].icon} ${set[k]}${modUnit(log, k)}`).join('');
+  function metricDef(key, log) {
+    if (BUILTIN_METRICS[key]) return BUILTIN_METRICS[key];
+    const c = (data.customMetrics || []).find(m => m.key === key);
+    if (c) return { label: c.label, unit: c.unit || '' };
+    const snap = log && log.customDefs && log.customDefs[key];
+    if (snap) return { label: snap.label, unit: snap.unit || '' };
+    return { label: key, unit: '' };
   }
-  function fmtHistSet(log, set) {
-    const noW = !set.weight && hasModValues(set);
-    const main = noW ? (set.reps ? `${set.reps} reps` : '') : `${set.weight || '?'}kg × ${set.reps || '?'} reps`;
-    return (main + fmtMods(log, set)).replace(/^ · /, '');
+  function getMetrics(log) {
+    if (log && Array.isArray(log.metrics) && log.metrics.length) return log.metrics;
+    const base = ['weight', 'reps'];
+    if (log && log.mods) Object.keys(log.mods).forEach(k => { if (!base.includes(k)) base.push(k); });
+    return base;
+  }
+  function metricUnit(log, key) {
+    return (log && log.units && log.units[key]) || (log && log.mods && log.mods[key] && log.mods[key].unit) || metricDef(key, log).unit || '';
+  }
+  function sortMetrics(ms) {
+    return ms.map((k, i) => ({ k, i })).sort((a, b) => {
+      const ra = METRIC_ORDER.indexOf(a.k), rb = METRIC_ORDER.indexOf(b.k);
+      return (ra < 0 ? 100 + a.i : ra) - (rb < 0 ? 100 + b.i : rb);
+    }).map(x => x.k);
+  }
+  // Time is typed as seconds ("45") or m:ss / h:mm:ss ("1:30") and stored as typed.
+  function parseSec(v) {
+    const str = String(v).trim(); if (!str) return null;
+    if (str.includes(':')) { const parts = str.split(':').map(x => parseFloat(x)); if (parts.some(isNaN)) return null; return parts.reduce((a, x) => a * 60 + x, 0); }
+    const n = parseFloat(str); return isNaN(n) ? null : n;
+  }
+  function fmtTime(sec) {
+    if (sec === null || sec === undefined || isNaN(sec)) return '';
+    const r = Math.round(sec * 10) / 10;
+    if (r < 60) return `${r}s`;
+    const h = Math.floor(r / 3600), m = Math.floor((r % 3600) / 60), sc = Math.round((r % 60) * 10) / 10;
+    return `${h ? h + ':' + (m < 10 ? '0' : '') + m : m}:${sc < 10 ? '0' : ''}${sc}`;
+  }
+  function fmtVal(key, log, v) {
+    if (key === 'time') { const sc = parseSec(v); return sc === null ? String(v) : fmtTime(sc); }
+    if (key === 'reps') return String(v);
+    const u = metricUnit(log, key);
+    return `${v}${u ? (key.startsWith('c_') && !/^[%°]/.test(u) ? ' ' : '') + u : ''}`;
+  }
+  function fmtMetricNum(key, n, unit) {
+    if (key === 'time') return fmtTime(n);
+    const r = Math.round(n * 100) / 100;
+    return `${r}${unit ? (key.startsWith('c_') && !/^[%°]/.test(unit) ? ' ' : '') + unit : ''}`;
+  }
+  // A set counts as "logged" (for hints / progress) when its tracked metrics are filled in.
+  function isSetLoggable(log, set) {
+    const ms = getMetrics(log);
+    if (ms.includes('weight') && ms.includes('reps')) return isFilled(set.weight) && isFilled(set.reps);
+    return ms.some(k => isFilled(set[k]) && !(k === 'weight' && log.bw));
+  }
+  // A set counts as "done" for set counters (same rule the app always used for reps).
+  function setDone(log, set) {
+    const ms = getMetrics(log);
+    if (ms.includes('reps')) return isFilled(set.reps);
+    return ms.some(k => isFilled(set[k]) && !(k === 'weight' && log.bw));
+  }
+  // strict=true (hints, chips): only filled parts. strict=false (history list): shows "?" for blank weight/reps.
+  function fmtSet(log, set, strict) {
+    const ms = getMetrics(log), out = [];
+    const hasW = ms.includes('weight'), hasR = ms.includes('reps');
+    const w = isFilled(set.weight), r = isFilled(set.reps);
+    if (hasW && hasR) {
+      if (w && r) out.push(`${set.weight}kg × ${set.reps}${strict ? '' : ' reps'}`);
+      else if (!strict) out.push(`${w ? set.weight : '?'}kg × ${r ? set.reps : '?'} reps`);
+      else if (w) out.push(`${set.weight}kg`);
+      else if (r) out.push(`${set.reps} reps`);
+    } else {
+      if (hasW && w) out.push(`${set.weight}kg`);
+      if (hasR && r) out.push(`${set.reps} reps`);
+    }
+    ms.forEach(k => {
+      if (k === 'weight' || k === 'reps' || !isFilled(set[k])) return;
+      const v = fmtVal(k, log, set[k]);
+      out.push(METRIC_ICONS[k] ? `${METRIC_ICONS[k]} ${v}` : `${metricDef(k, log).label} ${v}`);
+    });
+    return out.length ? out.join(' · ') : '—';
   }
   function getLastUsedLog(exerciseName) {
     for (let i = data.history.length - 1; i >= 0; i--) {
@@ -1947,13 +2044,23 @@
     }
     return null;
   }
-  // New exercise entry: autofilled sets plus the height/distance toggles the
-  // exercise was last logged with, so you only switch them on once.
+  // New exercise entry: autofilled sets + the metrics (and units) it was last logged with.
   function newExerciseLog(name, count) {
     const log = { name, sets: buildAutofilledSets(name, count) };
     const last = getLastUsedLog(name);
-    if (last && last.mods && Object.keys(last.mods).length) log.mods = JSON.parse(JSON.stringify(last.mods));
+    if (last && (last.metrics || last.mods)) {
+      log.metrics = getMetrics(last).slice();
+      log.units = {};
+      log.metrics.forEach(k => { if (BUILTIN_METRICS[k] && BUILTIN_METRICS[k].units) log.units[k] = metricUnit(last, k); });
+      if (last.customDefs) log.customDefs = JSON.parse(JSON.stringify(last.customDefs));
+    }
     return log;
+  }
+  // Progress filter ("only sets where Height = 50cm"), matched on the displayed value.
+  function passFilter(exLog, s) {
+    if (!progressFilter || !progressFilter.value || !exLog || exLog.name !== progressExercise) return true;
+    const k = progressFilter.key;
+    return isFilled(s[k]) && fmtVal(k, exLog, s[k]) === progressFilter.value;
   }
 
   // Past hint unchanged but uses exact name – not affected
@@ -1961,7 +2068,7 @@
     const past = [];
     for (let i = data.history.length - 1; i >= 0; i--) {
       const exLog = data.history[i].logs.find(l => l.name === exerciseName);
-      if (exLog) exLog.sets.forEach(set => { if ((set.weight && set.reps) || hasModValues(set)) { const main = (set.weight && set.reps) ? `${set.weight}kg × ${set.reps}` : set.weight ? `${set.weight}kg` : set.reps ? `${set.reps} reps` : ''; past.push((main + fmtMods(exLog, set)).replace(/^ · /, '')); } });
+      if (exLog) exLog.sets.forEach(set => { if (isSetLoggable(exLog, set)) past.push(fmtSet(exLog, set, true)); });
       if (past.length >= 6) break;
     }
     return past.slice(0,6).join(', ');
@@ -1984,12 +2091,13 @@
   // were logged last time, the extra ones repeat the last logged set's
   // values (falls back to blank if nothing was ever logged for this name).
   function buildAutofilledSets(exerciseName, count) {
-    const lastSets = getLastUsedSets(exerciseName);
+    const lastLog = getLastUsedLog(exerciseName);
+    const lastSets = lastLog ? lastLog.sets : null;
+    const extraKeys = lastLog ? getMetrics(lastLog).filter(k => k !== 'weight' && k !== 'reps') : [];
     return Array.from({ length: count }, (_, si) => {
       const source = lastSets ? (lastSets[si] || lastSets[lastSets.length - 1]) : null;
       const set = { weight: source?.weight || "", reps: source?.reps || "" };
-      if (source?.height) set.height = source.height;
-      if (source?.distance) set.distance = source.distance;
+      extraKeys.forEach(k => { if (source && isFilled(source[k])) set[k] = source[k]; });
       return set;
     });
   }
@@ -2100,17 +2208,77 @@
     return null;
   }
 
+  // ----- v3.17.0: metrics picker (one compact button; expands to chips) -----
+  function buildMetricHeaderHtml(i, ex) {
+    const ms = getMetrics(ex), open = metricPickerFor === i;
+    const names = ms.map(k => metricDef(k, ex).label).join(' · ');
+    const head = `<button class="bw-btn ${open ? 'active' : ''}" onclick="openMetricPicker(${i})">⚙️ Metrics: ${escH(names)}${ex.bw ? ` · Body weight ${ex.bw.base}kg` : ''} ${open ? '▴' : '▾'}</button>`;
+    if (!open) return head;
+    const customs = data.customMetrics || [];
+    const all = Object.keys(BUILTIN_METRICS).concat(customs.map(m => m.key));
+    ms.forEach(k => { if (!all.includes(k)) all.push(k); });
+    const chips = all.map(k => {
+      const d = metricDef(k, ex), on = ms.includes(k), isCustom = k.startsWith('c_');
+      const del = (isCustom && customs.some(m => m.key === k)) ? `<button class="mchip" style="padding:2px 8px;" title="Delete this custom metric" onclick="deleteCustomMetric(${i}, '${k}')">✕</button>` : '';
+      return `<span style="display:inline-flex; gap:2px; align-items:center;"><button class="mchip ${on ? 'on' : ''}" onclick="toggleMetric(${i}, '${k}')">${on ? '✓ ' : ''}${escH(d.label)}${isCustom && d.unit ? ` (${escH(d.unit)})` : ''}</button>${del}</span>`;
+    }).join('');
+    const bwChip = ms.includes('weight') ? `<button class="mchip ${ex.bw ? 'on' : ''}" onclick="toggleBodyweight(${i})">${ex.bw ? '✓ ' : ''}Body weight${ex.bw ? ` · ${ex.bw.base}kg` : ''}</button>` : '';
+    const unitSel = ms.filter(k => BUILTIN_METRICS[k] && BUILTIN_METRICS[k].units).map(k => `<label>${BUILTIN_METRICS[k].label} unit <select onchange="setMetricUnit(${i}, '${k}', this.value)">${BUILTIN_METRICS[k].units.map(u => `<option value="${u}" ${metricUnit(ex, k) === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>`).join('');
+    return head + `<div class="metric-panel"><div class="mchips">${chips}<button class="mchip" onclick="newCustomMetric(${i})">➕ New metric</button>${bwChip}</div>${unitSel ? `<div class="munits">${unitSel}</div>` : ''}</div>`;
+  }
+  window.openMetricPicker = (i) => { metricPickerFor = (metricPickerFor === i) ? null : i; renderExerciseDetail(i); };
+  window.toggleMetric = (exIndex, key) => {
+    const ex = data.activeWorkout.logs[exIndex]; let ms = getMetrics(ex).slice();
+    if (ms.includes(key)) {
+      if (ms.length === 1) { alert('Keep at least one metric.'); return; }
+      const d = metricDef(key, ex);
+      if (ex.sets.some(st => isFilled(st[key])) && !confirm(`Remove ${d.label}? This clears the ${d.label.toLowerCase()} values entered for this exercise.`)) return;
+      ms = ms.filter(k => k !== key); ex.sets.forEach(st => delete st[key]);
+      if (key === 'weight' && ex.bw) { delete ex.bw; ex.sets.forEach(st => delete st.extra); }
+    } else {
+      ms.push(key);
+      if (key.startsWith('c_')) { const c = metricDef(key, ex); ex.customDefs = ex.customDefs || {}; ex.customDefs[key] = { label: c.label, unit: c.unit }; }
+      const b = BUILTIN_METRICS[key]; if (b && b.units) { ex.units = ex.units || {}; if (!ex.units[key]) ex.units[key] = b.unit; }
+    }
+    ex.metrics = sortMetrics(ms); save(); renderExerciseDetail(exIndex);
+  };
+  window.setMetricUnit = (exIndex, key, unit) => {
+    const ex = data.activeWorkout.logs[exIndex]; ex.units = ex.units || {}; ex.units[key] = unit; save(); renderExerciseDetail(exIndex);
+  };
+  window.newCustomMetric = (exIndex) => {
+    const label = (prompt('Name your new metric (e.g. Incline, Laps, Resistance level):') || '').trim(); if (!label) return;
+    const clash = Object.keys(BUILTIN_METRICS).find(k => BUILTIN_METRICS[k].label.toLowerCase() === label.toLowerCase());
+    if (clash) { alert(`"${label}" is already a built-in metric - just tap it in the list.`); return; }
+    data.customMetrics = data.customMetrics || [];
+    let c = data.customMetrics.find(m => m.label.toLowerCase() === label.toLowerCase());
+    if (!c) {
+      const unit = (prompt('Unit (optional, e.g. %, lvl, laps). Leave blank for none:') || '').trim();
+      c = { key: 'c_' + Date.now().toString(36), label, unit }; data.customMetrics.push(c); save();
+    }
+    if (!getMetrics(data.activeWorkout.logs[exIndex]).includes(c.key)) toggleMetric(exIndex, c.key); else renderExerciseDetail(exIndex);
+  };
+  window.deleteCustomMetric = (exIndex, key) => {
+    const c = (data.customMetrics || []).find(m => m.key === key); if (!c) return;
+    if (!confirm(`Delete the custom metric "${c.label}" from your list? Anything already logged with it stays in your history.`)) return;
+    (data.activeWorkout.logs || []).forEach(l => { if (getMetrics(l).includes(key)) { l.customDefs = l.customDefs || {}; l.customDefs[key] = { label: c.label, unit: c.unit }; } });
+    data.customMetrics = data.customMetrics.filter(m => m.key !== key); save(); renderExerciseDetail(exIndex);
+  };
+
   function renderExerciseDetail(exIndex) {
     const w = data.activeWorkout;
     const exercise = w.logs[exIndex];
     const pastHint = getPastPerformance(exercise.name);
     const overloadSuggestion = getOverloadSuggestion(exercise.name);
-    const mods = exercise.mods || {};
-    const activeMods = Object.keys(MOD_DEFS).filter(k => mods[k]);
-    const modBtnsHtml = `<div class="mod-row">${Object.keys(MOD_DEFS).map(k => { const d = MOD_DEFS[k]; return mods[k]
-      ? `<span class="mod-chip"><button class="bw-btn active" onclick="toggleMod(${exIndex}, '${k}')">✓ ${d.icon} ${d.label}</button><select onchange="setModUnit(${exIndex}, '${k}', this.value)">${d.units.map(u => `<option value="${u}" ${modUnit(exercise, k) === u ? 'selected' : ''}>${u}</option>`).join('')}</select></span>`
-      : `<button class="bw-btn" onclick="toggleMod(${exIndex}, '${k}')">➕ ${d.icon} ${d.label}</button>`; }).join('')}</div>`;
-    const modInputsFor = (set, si) => activeMods.length ? `<div style="grid-column:1/-1; display:grid; grid-template-columns:repeat(${activeMods.length}, 1fr); gap:8px 10px;">${activeMods.map(k => `<input style="font-size:16px; text-align:center; margin:0;" inputmode="decimal" placeholder="${MOD_DEFS[k].label} (${modUnit(exercise, k)})" value="${set[k] || ''}" oninput="updateSet(${exIndex}, ${si}, '${k}', this.value)">`).join('')}</div>` : '';
+    const ms = getMetrics(exercise);
+    const metricFieldHtml = (k, set, si) => {
+      const d = metricDef(k, exercise), u = metricUnit(exercise, k);
+      const labelHtml = `${escH(d.label)}${(u && k !== 'reps' && k !== 'time') ? ` <span class="mu">${escH(u)}</span>` : ''}`;
+      const idAttr = k === 'weight' ? `id="wt-${exIndex}-${si}"` : '';
+      const ro = (k === 'weight' && exercise.bw) ? 'readonly' : '';
+      const im = (k === 'weight' || k === 'reps' || k === 'time') ? '' : 'inputmode="decimal"';
+      const ph = k === 'time' ? 'm:ss' : '';
+      return `<div class="mfield"><span class="mlab">${labelHtml}</span><input ${idAttr} ${im} ${ro} placeholder="${ph}" value="${escH(isFilled(set[k]) ? set[k] : '')}" oninput="updateSet(${exIndex}, ${si}, '${k}', this.value)"></div>`;
+    };
     lastRenderedScreen = null;
     const app = document.getElementById("app");
     app.innerHTML = `
@@ -2121,15 +2289,12 @@
       </div>
       <h2>${exercise.name} <button class="small-btn" onclick="renameExercise(${exIndex})">✏️ Rename</button></h2>
       ${(pastHint || overloadSuggestion) ? `<div class="past-hint">${pastHint ? `📋 Past: ${pastHint}` : ''}${pastHint && overloadSuggestion ? '<br>' : ''}${overloadSuggestion ? `📈 ${overloadSuggestion}` : ''}</div>` : ''}
-      <button class="bw-btn ${exercise.bw ? 'active' : ''}" onclick="toggleBodyweight(${exIndex})">${exercise.bw ? '✓' : '➕'} Body weight movement${exercise.bw ? ` · ${exercise.bw.base}kg` : ''}</button>
-      ${modBtnsHtml}
+      ${buildMetricHeaderHtml(exIndex, exercise)}
       ${exercise.sets.map((set, si) => `
-        <div class="exercise-card">
+        <div class="exercise-card mcard n${Math.min(ms.length, 4)}" style="--n:${ms.length}">
           <b>Set ${si+1}</b><br>
-          <input id="wt-${exIndex}-${si}" placeholder="Weight (kg)" value="${set.weight || ''}" ${exercise.bw ? 'readonly' : ''} oninput="updateSet(${exIndex}, ${si}, 'weight', this.value)">
-          <input placeholder="Reps" value="${set.reps || ''}" oninput="updateSet(${exIndex}, ${si}, 'reps', this.value)">
-          ${exercise.bw ? `<input style="grid-column:1/-1; font-size:16px;" inputmode="decimal" placeholder="Additional weight (kg)" value="${set.extra || ''}" oninput="updateExtra(${exIndex}, ${si}, this.value)">` : ''}
-          ${modInputsFor(set, si)}
+          ${ms.map(k => metricFieldHtml(k, set, si)).join('')}
+          ${(exercise.bw && ms.includes('weight')) ? `<div class="mfield full"><span class="mlab">Additional weight (kg)</span><input inputmode="decimal" value="${escH(set.extra || '')}" oninput="updateExtra(${exIndex}, ${si}, this.value)"></div>` : ''}
           <button class="small-btn" style="background:var(--accent);" onclick="completeSet(${exIndex}, ${si})">✅ Log & Rest</button>
         </div>
       `).join("")}
@@ -2141,7 +2306,7 @@
 
   // Override doExercise, goToDashboard, etc to use updated render functions
   window.doExercise = (exIndex) => { data.activeWorkout.currentView = exIndex; save(); renderExerciseDetail(exIndex); };
-  window.goToDashboard = () => { data.activeWorkout.currentView = 'dashboard'; save(); renderWorkoutDashboard(); };
+  window.goToDashboard = () => { metricPickerFor = null; data.activeWorkout.currentView = 'dashboard'; save(); renderWorkoutDashboard(); };
   // ----- WEIGHT INPUT ROBUSTNESS (v3.3.2, additive) -----
   // People often type dumbbell shorthand like "7x2" (meaning 7kg, done on
   // each of 2 sides/hands) into the weight field. We only ever want the
@@ -2188,22 +2353,9 @@
     const prev = ex.sets[ex.sets.length - 1];
     const ns = { weight: ex.bw ? String(ex.bw.base) : "", reps: "" };
     if (ex.bw) ns.extra = "";
-    Object.keys(ex.mods || {}).forEach(k => { ns[k] = (prev && prev[k]) || ""; });
+    // conditions (height, distance, custom) carry over to the next set; weight, reps and time start blank
+    getMetrics(ex).forEach(k => { if (k !== 'weight' && k !== 'reps' && k !== 'time' && prev && isFilled(prev[k])) ns[k] = prev[k]; });
     ex.sets.push(ns); save(); renderExerciseDetail(exIndex);
-  };
-  window.toggleMod = (exIndex, key) => {
-    const ex = data.activeWorkout.logs[exIndex]; ex.mods = ex.mods || {};
-    if (ex.mods[key]) {
-      const d = MOD_DEFS[key];
-      if (ex.sets.some(st => isFilled(st[key])) && !confirm(`Turn off ${d.label}? This clears the ${d.label.toLowerCase()} values entered for this exercise.`)) return;
-      delete ex.mods[key]; ex.sets.forEach(st => delete st[key]);
-      if (!Object.keys(ex.mods).length) delete ex.mods;
-    } else ex.mods[key] = { unit: MOD_DEFS[key].def };
-    save(); renderExerciseDetail(exIndex);
-  };
-  window.setModUnit = (exIndex, key, unit) => {
-    const ex = data.activeWorkout.logs[exIndex]; if (!ex.mods || !ex.mods[key]) return;
-    ex.mods[key].unit = unit; save(); renderExerciseDetail(exIndex);
   };
   window.removeSet = (exIndex) => { const sets = data.activeWorkout.logs[exIndex].sets; if (sets.length > 1) { sets.pop(); save(); renderExerciseDetail(exIndex); } else alert("Cannot remove only set"); };
   window.renameExercise = (exIndex) => { const newName = prompt("New name:", data.activeWorkout.logs[exIndex].name); if(newName?.trim()) { data.activeWorkout.logs[exIndex].name = newName.trim(); save(); renderWorkout(); } };
@@ -2490,13 +2642,13 @@
     return sess.sets.map((st, i) => {
         if (!st.filled) return `<span style="opacity:0.4; margin-right:10px; white-space:nowrap;">Set ${i + 1}: —</span>`;
         const isBest = i === sess.bestIdx;
-        const counted = st.est !== null;
-        return `<span style="display:inline-block; margin:2px 6px 2px 0; padding:3px 8px; border-radius:999px; white-space:nowrap; font-size:0.9em; ${isBest ? 'background:var(--accent); color:#fff; font-weight:600;' : 'background:var(--surface-light);'} ${counted ? '' : 'opacity:0.55;'}">${isBest ? '⭐ ' : ''}${st.weight}kg × ${st.reps}${fmtMods(sess, st)}</span>`;
+        const counted = st.est === undefined || st.est !== null;
+        return `<span style="display:inline-block; margin:2px 6px 2px 0; padding:3px 8px; border-radius:999px; white-space:nowrap; font-size:0.9em; ${isBest ? 'background:var(--accent); color:#fff; font-weight:600;' : 'background:var(--surface-light);'} ${counted ? '' : 'opacity:0.55;'}">${isBest ? '⭐ ' : ''}${escH(fmtSet(sess.log, st.raw, true))}</span>`;
     }).join('');
   }
   let progressSelectedDate = null;
   window.selectProgressPoint = (i) => {
-    const pts = getOneRmHistory(progressExercise);
+    const pts = currentProgressPoints();
     const d = pts[i] && pts[i].date;
     progressSelectedDate = (progressSelectedDate === d) ? null : d;
     const y = window.scrollY; renderInsights(); window.scrollTo(0, y);
@@ -2504,13 +2656,13 @@
   function buildProgressPreviewHtml(exerciseName) {
     const hint = `<p style="color:var(--text-secondary); font-size:0.85em; margin:6px 0;">Tap a point on the chart to preview that session's sets.</p>`;
     if (!progressSelectedDate) return hint;
-    const sess = getOneRmSessions(exerciseName).find(x => x.date === progressSelectedDate);
+    const sess = currentProgressSessions(exerciseName).find(x => x.date === progressSelectedDate);
     if (!sess) return hint;
     const dateLabel = new Date(sess.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
     return `<div class="person-card" style="margin:6px 0 8px;">
       <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
         <b>${dateLabel}</b>
-        <span>${sess.bestEst !== null ? sess.bestEst + 'kg est. 1RM' : ''} <button class="small-btn" style="min-height:28px; padding:2px 8px;" onclick="selectProgressPoint(-1)">✕</button></span>
+        <span>${sess.rangeText ? escH(sess.rangeText) : (sess.bestEst !== null ? sess.bestEst + 'kg est. 1RM' : '')} <button class="small-btn" style="min-height:28px; padding:2px 8px;" onclick="selectProgressPoint(-1)">✕</button></span>
       </div>
       <div style="margin-top:6px;">${buildSetChipsHtml(sess)}</div>
     </div>`;
@@ -2553,33 +2705,199 @@
     }
     showInsights('progress');
   };
-  window.selectProgressExercise = (name) => { progressExercise = name; progressSelectedDate = null; renderInsights(); };
+  window.selectProgressExercise = (name) => { progressExercise = name; progressSelectedDate = null; progressMetric = null; progressFilter = null; renderInsights(); };
+  // ----- v3.17.0: metric-aware progress -----
+  function currentProgressPoints() {
+    return progressMetric === 'orm' ? getOneRmHistory(progressExercise) : getMetricSessions(progressExercise, progressMetric).slice().reverse();
+  }
+  function currentProgressSessions(name) {
+    return progressMetric === 'orm' ? getOneRmSessions(name) : getMetricSessions(name, progressMetric);
+  }
+  function metricLabelFor(exName, key) {
+    for (let i = data.history.length - 1; i >= 0; i--) {
+      const l = data.history[i].logs.find(x => x.name === exName);
+      if (l && getMetrics(l).includes(key)) return metricDef(key, l).label;
+    }
+    return key;
+  }
+  // Metrics that actually have values logged for this exercise.
+  function getLoggedMetrics(exName) {
+    const found = [];
+    data.history.forEach(e => {
+      const l = e.logs.find(x => x.name === exName); if (!l) return;
+      getMetrics(l).forEach(k => { if (!found.includes(k) && l.sets.some(st => isFilled(st[k]))) found.push(k); });
+    });
+    return sortMetrics(found);
+  }
+  function getMetricValues(exName, key) {
+    const seen = new Map();
+    data.history.forEach(e => {
+      const l = e.logs.find(x => x.name === exName); if (!l) return;
+      l.sets.forEach(st => { if (isFilled(st[key])) { const d = fmtVal(key, l, st[key]); if (!seen.has(d)) seen.set(d, key === 'time' ? parseSec(st[key]) : parseFloat(st[key])); } });
+    });
+    return [...seen.entries()].sort((a, b) => (a[1] || 0) - (b[1] || 0)).map(x => x[0]);
+  }
+  function metricNum(key, log, v, toUnit) {
+    if (!isFilled(v)) return null;
+    let n = key === 'time' ? parseSec(v) : parseFloat(v);
+    if (n === null || isNaN(n)) return null;
+    const d = BUILTIN_METRICS[key];
+    if (d && d.factors && toUnit) { const from = metricUnit(log, key); if (d.factors[from] && d.factors[toUnit]) n = n * d.factors[from] / d.factors[toUnit]; }
+    return n;
+  }
+  // Per-session lowest/highest of one metric (newest first). Values are converted to the unit of the latest session.
+  function getMetricSessions(exName, key) {
+    let toUnit = '';
+    for (let i = data.history.length - 1; i >= 0; i--) {
+      const l = data.history[i].logs.find(x => x.name === exName);
+      if (l && getMetrics(l).includes(key)) { toUnit = metricUnit(l, key); break; }
+    }
+    const out = [];
+    data.history.forEach(entry => {
+      const log = entry.logs.find(x => x.name === exName);
+      if (!log || !getMetrics(log).includes(key)) return;
+      const nums = [];
+      const sets = log.sets.filter(st => passFilter(log, st)).map(st => { const n = metricNum(key, log, st[key], toUnit); if (n !== null) nums.push(n); return { raw: st, filled: n !== null }; });
+      if (!nums.length) return;
+      const lo = Math.min(...nums), hi = Math.max(...nums);
+      out.push({ date: entry.date, templateName: entry.templateName, log, sets, bestIdx: -1, min: lo, max: hi, toUnit, key,
+        rangeText: lo === hi ? fmtMetricNum(key, hi, toUnit) : `${fmtMetricNum(key, lo, toUnit)} – ${fmtMetricNum(key, hi, toUnit)}` });
+    });
+    out.sort((a, b) => new Date(b.date) - new Date(a.date));
+    return out;
+  }
+  function buildMetricChartSvg(points, key, unit, selectedDate, hiWord, loWord) {
+    const w = 560, h = 220, padL = 45, padR = 15, padT = 22, padB = 30;
+    const vals = points.flatMap(p => [p.min, p.max]);
+    const realLo = Math.min(...vals), realHi = Math.max(...vals);
+    let lo = realLo, hi = realHi; if (lo === hi) { lo -= 1; hi += 1; }
+    const range = hi - lo;
+    const x = i => padL + (points.length === 1 ? 0 : (i / (points.length - 1)) * (w - padL - padR));
+    const y = v => padT + (1 - (v - lo) / range) * (h - padT - padB);
+    const hasRange = points.some(p => p.min !== p.max);
+    const hiLine = points.map((p, i) => `${x(i).toFixed(1)},${y(p.max).toFixed(1)}`).join(' ');
+    const loLine = points.map((p, i) => `${x(i).toFixed(1)},${y(p.min).toFixed(1)}`).join(' ');
+    const fmt = n => fmtMetricNum(key, n, unit);
+    const dots = points.map((p, i) => {
+      const cx = x(i).toFixed(1), cy = y(p.max).toFixed(1), sel = p.date === selectedDate;
+      const tip = `${new Date(p.date).toLocaleDateString()}: ${p.min === p.max ? fmt(p.max) : fmt(p.min) + ' – ' + fmt(p.max)}`;
+      return `<g onclick="selectProgressPoint(${i})" style="cursor:pointer;">
+        <circle cx="${cx}" cy="${cy}" r="16" fill="transparent"></circle>
+        <circle cx="${cx}" cy="${cy}" r="${sel ? 7 : 4}" fill="var(--accent)" ${sel ? 'stroke="var(--text)" stroke-width="2"' : ''}><title>${escH(tip)}</title></circle>
+        ${p.min !== p.max ? `<circle cx="${cx}" cy="${y(p.min).toFixed(1)}" r="3" fill="var(--text-secondary)"></circle>` : ''}
+      </g>`;
+    }).join('');
+    const labels = points.map((p, i) => (points.length <= 8 || i === 0 || i === points.length - 1 || i % Math.ceil(points.length / 6) === 0)
+      ? `<text x="${x(i).toFixed(1)}" y="${h - 8}" font-size="9" text-anchor="middle" fill="var(--text-secondary)">${new Date(p.date).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</text>` : '').join('');
+    return `<svg viewBox="0 0 ${w} ${h}" style="width:100%; height:auto; background:var(--surface); border-radius:10px;">
+      <text x="${padL}" y="${padT - 8}" font-size="10" fill="var(--text-secondary)">${escH(fmt(realHi))}</text>
+      <text x="${padL}" y="${h - padB + 12}" font-size="10" fill="var(--text-secondary)">${escH(fmt(realLo))}</text>
+      <text x="${w - padR}" y="${padT - 8}" font-size="10" text-anchor="end" fill="var(--text-secondary)">● ${hiWord}${hasRange ? ` &#160; ┄ ${loWord}` : ''}</text>
+      ${hasRange ? `<polyline points="${loLine}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.8"/>` : ''}
+      <polyline points="${hiLine}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+      ${dots}
+      ${labels}
+    </svg>`;
+  }
+  function buildMetricSessionsHtml(sessions) {
+    if (!sessions.length) return '';
+    const LIMIT = 8;
+    const shown = progressShowAllSessions ? sessions : sessions.slice(0, LIMIT);
+    const cards = shown.map(sess => {
+      const dateLabel = new Date(sess.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      return `<div class="person-card" style="margin-top:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;"><b>${dateLabel}</b><span>${escH(sess.rangeText)}</span></div>
+        ${sess.templateName ? `<div style="color:var(--text-secondary); font-size:0.8em;">${String(sess.templateName).replace(/</g,'&lt;')}</div>` : ''}
+        <div style="margin-top:6px;">${buildSetChipsHtml(sess)}</div>
+      </div>`;
+    }).join('');
+    const more = sessions.length > LIMIT ? `<button onclick="toggleProgressSessions()">${progressShowAllSessions ? 'Show fewer' : `Show all ${sessions.length} sessions`}</button>` : '';
+    return `<h3>🗓️ Sessions behind the chart</h3>
+      <p style="color:var(--text-secondary); font-size:0.85em; margin-top:-4px;">Every set from each session with all its metrics. Newest first.</p>
+      ${cards}${more}`;
+  }
+  function buildMetricBody() {
+    const key = progressMetric;
+    const sessionsDesc = getMetricSessions(progressExercise, key);
+    const asc = sessionsDesc.slice().reverse();
+    const label = metricLabelFor(progressExercise, key);
+    const [hiWord, loWord] = key === 'time' ? ['Longest', 'Shortest'] : ['Highest', 'Lowest'];
+    if (!asc.length) return `<p>No sets with ${escH(label)} logged${progressFilter && progressFilter.value ? ' for that filter' : ''}.</p>`;
+    const unit = asc[asc.length - 1].toUnit;
+    const sessionsHtml = buildMetricSessionsHtml(sessionsDesc);
+    if (asc.length < 2) return `<p>Only one session with ${escH(label)} so far. Log one more to see a chart.</p>${sessionsHtml}`;
+    const allLo = Math.min(...asc.map(p => p.min)), allHi = Math.max(...asc.map(p => p.max));
+    const loSess = asc.find(p => p.min === allLo), hiSess = asc.find(p => p.max === allHi);
+    const fmt = n => fmtMetricNum(key, n, unit);
+    const dt = p => new Date(p.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const latest = asc[asc.length - 1];
+    return `${buildProgressPreviewHtml(progressExercise)}
+      ${buildMetricChartSvg(asc, key, unit, progressSelectedDate, hiWord, loWord)}
+      <div class="person-card" style="margin-top:10px;">
+        <b>${escH(label)}</b><br>
+        ${hiWord}: ${escH(fmt(allHi))} (${dt(hiSess)})<br>
+        ${loWord}: ${escH(fmt(allLo))} (${dt(loSess)})<br>
+        Latest session: ${escH(latest.rangeText)}
+      </div>
+      ${sessionsHtml}`;
+  }
+  function buildOrmBody() {
+    const points = getOneRmHistory(progressExercise);
+    if (points.length < 2) return `<p>Not enough logged sessions for "${escH(progressExercise)}" yet (need at least 2 sessions with weight &amp; reps logged${progressFilter && progressFilter.value ? ' for that filter' : ''}).</p>${buildProgressSessionsHtml(progressExercise)}`;
+    const first = points[0].oneRM, last = points[points.length - 1].oneRM;
+    const delta = Math.round((last - first) * 10) / 10;
+    const deltaClass = delta > 0 ? 'trend-up' : (delta < 0 ? 'trend-down' : '');
+    const arrow = delta > 0 ? '▲' : (delta < 0 ? '▼' : '●');
+    const formulaLabel = (ONE_RM_FORMULAS[data.oneRmFormula] || ONE_RM_FORMULAS.brzycki).label;
+    return `
+      ${buildProgressPreviewHtml(progressExercise)}
+      ${buildOneRmChartSvg(points, progressSelectedDate)}
+      <div class="person-card" style="margin-top:10px;">
+        <b>Estimated 1RM (${formulaLabel})</b><br>
+        First logged: ${first}kg → Latest: ${last}kg
+        <br><span class="delta ${deltaClass}">${arrow} ${Math.abs(delta)}kg since first tracked session</span>
+      </div>
+      ${buildProgressSessionsHtml(progressExercise)}`;
+  }
+  window.setProgressMetric = (k) => { progressMetric = k; progressSelectedDate = null; if (progressFilter && progressFilter.key === k) progressFilter = null; renderInsights(); };
+  window.setProgressFilterKey = (k) => { progressFilter = k ? { key: k, value: null } : null; progressSelectedDate = null; renderInsights(); };
+  window.setProgressFilterValue = (v) => { if (progressFilter) progressFilter.value = v || null; progressSelectedDate = null; renderInsights(); };
+  function buildProgressFilterHtml(exName, selected) {
+    const cands = getLoggedMetrics(exName).filter(k => k !== selected && !(selected === 'orm' && (k === 'weight' || k === 'reps')));
+    if (!cands.length) { progressFilter = null; return ''; }
+    if (progressFilter && !cands.includes(progressFilter.key)) progressFilter = null;
+    const fk = progressFilter ? progressFilter.key : '';
+    const vals = fk ? getMetricValues(exName, fk) : [];
+    return `<label>Only show sets where:</label>
+      <div style="display:flex; gap:8px;">
+        <select style="flex:1;" onchange="setProgressFilterKey(this.value)"><option value="">Any (no filter)</option>${cands.map(k => `<option value="${k}" ${fk === k ? 'selected' : ''}>${escH(metricLabelFor(exName, k))}</option>`).join('')}</select>
+        ${fk ? `<select style="flex:1;" onchange="setProgressFilterValue(this.value)"><option value="">Pick a value</option>${vals.map(v => `<option value="${escH(v)}" ${progressFilter.value === v ? 'selected' : ''}>${escH(v)}</option>`).join('')}</select>` : ''}
+      </div>`;
+  }
   function buildProgressTabHtml() {
     const names = getAllUniqueCanonicalExercises();
-    let body;
+    let controls = '', body = '';
     if (!names.length) {
-      body = `<p>No exercises logged yet. Complete a workout first, then come back here to see your 1RM trend.</p>`;
+      body = `<p>No exercises logged yet. Complete a workout first, then come back here to see your progress.</p>`;
     } else {
       if (!progressExercise || !names.includes(progressExercise)) progressExercise = names[0];
-      const points = getOneRmHistory(progressExercise);
-      if (points.length < 2) {
-        body = `<p>Not enough logged sessions for "${progressExercise}" yet (need at least 2 sessions with weight &amp; reps logged). Keep logging and check back!</p>${buildProgressSessionsHtml(progressExercise)}`;
+      const logged = getLoggedMetrics(progressExercise);
+      const options = ((logged.includes('weight') && logged.includes('reps')) ? ['orm'] : []).concat(logged);
+      if (!options.length) {
+        body = `<p>Nothing logged for "${escH(progressExercise)}" yet.</p>`;
       } else {
-        const first = points[0].oneRM, last = points[points.length - 1].oneRM;
-        const delta = Math.round((last - first) * 10) / 10;
-        const deltaClass = delta > 0 ? 'trend-up' : (delta < 0 ? 'trend-down' : '');
-        const arrow = delta > 0 ? '▲' : (delta < 0 ? '▼' : '●');
-        const formulaLabel = (ONE_RM_FORMULAS[data.oneRmFormula] || ONE_RM_FORMULAS.brzycki).label;
-        body = `
-          ${buildProgressPreviewHtml(progressExercise)}
-          ${buildOneRmChartSvg(points, progressSelectedDate)}
-          <div class="person-card" style="margin-top:10px;">
-            <b>Estimated 1RM (${formulaLabel})</b><br>
-            First logged: ${first}kg → Latest: ${last}kg
-            <br><span class="delta ${deltaClass}">${arrow} ${Math.abs(delta)}kg since first tracked session</span>
-          </div>
-          ${buildProgressSessionsHtml(progressExercise)}
-        `;
+        if (!options.includes(progressMetric)) progressMetric = options[0];
+        const optLabel = k => k === 'orm' ? 'Est. 1RM (weight × reps)' : metricLabelFor(progressExercise, k);
+        controls = `<p style="color:var(--text-secondary); font-size:0.85em; margin:6px 0;">Tracked for this exercise: ${logged.map(k => escH(metricLabelFor(progressExercise, k))).join(' · ')}</p>
+          <label>Metric:</label>
+          <select onchange="setProgressMetric(this.value)">${options.map(k => `<option value="${k}" ${progressMetric === k ? 'selected' : ''}>${escH(optLabel(k))}</option>`).join('')}</select>
+          ${buildProgressFilterHtml(progressExercise, progressMetric)}
+          ${progressMetric === 'orm' ? `<label>1RM formula:</label>
+          <select onchange="setOneRmFormula(this.value)">
+            ${Object.keys(ONE_RM_FORMULAS).map(k => `<option value="${k}" ${data.oneRmFormula===k?'selected':''}>${ONE_RM_FORMULAS[k].label}</option>`).join('')}
+          </select>
+          ${data.oneRmFormula === 'auto' ? `<p style="color:var(--text-secondary); font-size:0.85em; margin-top:2px;">Auto picks the formula that best fits each set's rep range: Epley for 1–5 reps, Brzycki for 6–10, Lombardi for 11–12.</p>` : ''}` : ''}`;
+        body = progressMetric === 'orm' ? buildOrmBody() : buildMetricBody();
       }
     }
     return `
@@ -2587,12 +2905,8 @@
       ${names.length ? `<label>Exercise:</label>
       <select onchange="selectProgressExercise(this.value)">
         ${names.map(n => `<option value="${n.replace(/"/g,'&quot;')}" ${n===progressExercise?'selected':''}>${n}</option>`).join('')}
-      </select>
-      <label>1RM formula:</label>
-      <select onchange="setOneRmFormula(this.value)">
-        ${Object.keys(ONE_RM_FORMULAS).map(k => `<option value="${k}" ${data.oneRmFormula===k?'selected':''}>${ONE_RM_FORMULAS[k].label}</option>`).join('')}
-      </select>
-      ${data.oneRmFormula === 'auto' ? `<p style="color:var(--text-secondary); font-size:0.85em; margin-top:2px;">Auto picks the formula that best fits each set's rep range: Epley for 1–5 reps, Brzycki for 6–10, Lombardi for 11–12.</p>` : ''}` : ''}
+      </select>` : ''}
+      ${controls}
       ${body}
     `;
   }
@@ -2767,7 +3081,7 @@
       </div>
       <details class="fold" ${homeFolds.templates ? 'open' : ''} ontoggle="setFold('templates', this.open)"><summary><span>🏋️ Workout Templates (${data.templates.length})</span></summary><div class="fold-body"><div class="tpl-grid" id="templateList">${data.templates.map(t=>`<div class="tpl-tile" onclick="startWorkout('${t.id}')"><div><b>${t.name}</b><div style="color:var(--text-secondary); font-size:12px;">${t.exercises.length} exercises</div></div><div class="tpl-actions"><button onclick="event.stopPropagation(); editTemplate('${t.id}')">✏️</button><button onclick="event.stopPropagation(); selectForShare('${t.id}')">🔗</button><button onclick="event.stopPropagation(); deleteTemplate('${t.id}')">🗑️</button></div></div>`).join('')}</div></div></details>
       <details class="fold" ${homeFolds.history ? 'open' : ''} ontoggle="setFold('history', this.open)"><summary><span>📜 History (${data.history.length})</span></summary><div class="fold-body"><div class="import-export-bar"><button onclick="exportHistory()">📤 Export</button><button onclick="importHistoryPrompt()">📥 Import</button><button class="btn-danger" onclick="clearAllHistory()">🗑️ Clear All</button></div>
-      <div>${data.history.slice().reverse().map((s,idx)=>{ const realIdx=data.history.length-1-idx; const isEditingDate = editingDateForHistoryEntry===s; const entryDate = new Date(s.date); return `<details class="history-item hist-d"><summary><span class="hist-main">${isEditingDate ? `<span class="flex-row" style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;"><input type="date" value="${toLocalDateInputValue(entryDate)}" style="width:auto;" onchange="updateHistoryDate(${realIdx}, this.value)"><input type="time" value="${toLocalTimeInputValue(entryDate)}" style="width:auto;" onchange="updateHistoryTime(${realIdx}, this.value)"><button class="small-btn" onclick="toggleEditHistoryDate(${realIdx})">✔️ Done</button></span>` : `<span class="hist-date" onclick="event.preventDefault(); toggleEditHistoryDate(${realIdx})">${entryDate.toLocaleString()} 📅</span>`}<span class="hist-name">${s.templateName}</span></span><button class="icon-btn" onclick="event.preventDefault(); toggleHistMenu(this, ${realIdx})">⋯</button></summary><div class="hist-body">${s.logs.map(l=>`<div class="hist-ex"><b>${l.name}</b><br>${l.sets.map((set,i)=>`Set ${i+1}: ${fmtHistSet(l, set)}`).join('<br>')}</div>`).join('')}</div></details>`; }).join('')}</div></div></details>
+      <div>${data.history.slice().reverse().map((s,idx)=>{ const realIdx=data.history.length-1-idx; const isEditingDate = editingDateForHistoryEntry===s; const entryDate = new Date(s.date); return `<details class="history-item hist-d"><summary><span class="hist-main">${isEditingDate ? `<span class="flex-row" style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;"><input type="date" value="${toLocalDateInputValue(entryDate)}" style="width:auto;" onchange="updateHistoryDate(${realIdx}, this.value)"><input type="time" value="${toLocalTimeInputValue(entryDate)}" style="width:auto;" onchange="updateHistoryTime(${realIdx}, this.value)"><button class="small-btn" onclick="toggleEditHistoryDate(${realIdx})">✔️ Done</button></span>` : `<span class="hist-date" onclick="event.preventDefault(); toggleEditHistoryDate(${realIdx})">${entryDate.toLocaleString()} 📅</span>`}<span class="hist-name">${s.templateName}</span></span><button class="icon-btn" onclick="event.preventDefault(); toggleHistMenu(this, ${realIdx})">⋯</button></summary><div class="hist-body">${s.logs.map(l=>`<div class="hist-ex"><b>${l.name}</b><br>${l.sets.map((set,i)=>`Set ${i+1}: ${fmtSet(l, set, false)}`).join('<br>')}</div>`).join('')}</div></details>`; }).join('')}</div></div></details>
     `;
     if (selectedShareIds.length) { let bar = document.getElementById('shareBar'); if(!bar){ bar=document.createElement('div'); bar.id='shareBar'; bar.className='sticky-share-bar'; app.appendChild(bar); } bar.innerHTML = `<span>${selectedShareIds.length} selected</span><button class="small-btn" onclick="copyShareLink()">📋 Copy link</button><button class="small-btn btn-danger" onclick="selectedShareIds=[]; renderHome();">✖ Clear</button>`; }
     restoreScroll(scrollState);
